@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weather App</title>
+  <style>
+    :root {
+      --bg1: #e0ecff; --bg2: #f5f0ff;
+      --card: rgba(255,255,255,.85); --text: #1e293b; --muted: #64748b;
+      --primary: #2563eb; --primary-dark: #1d4ed8; --danger: #dc2626;
+      --soft: #eef3fb; --border: #e2e8f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg1: #0f172a; --bg2: #1e1b4b;
+        --card: rgba(30,41,59,.85); --text: #e2e8f0; --muted: #94a3b8;
+        --soft: #1e293b; --border: #334155;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px 16px; min-height: 100vh;
+      font-family: "Segoe UI", system-ui, Arial, sans-serif; color: var(--text);
+      background: linear-gradient(135deg, var(--bg1), var(--bg2)) fixed;
+    }
+    .container { max-width: 900px; margin: auto; }
+    h1 { text-align: center; font-size: 2rem; margin: 0 0 4px; }
+    .subtitle { text-align: center; color: var(--muted); margin: 0 0 24px; }
+    .card {
+      background: var(--card); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 18px;
+      padding: 22px; margin-bottom: 20px; box-shadow: 0 8px 24px rgba(0,0,0,.08);
+    }
+    h2 { margin: 0 0 12px; font-size: 1.25rem; }
+
+    .search { display: flex; gap: 10px; }
+    .search input {
+      flex: 1; padding: 14px 16px; font-size: 16px; color: var(--text);
+      background: var(--soft); border: 2px solid transparent; border-radius: 12px; outline: none;
+    }
+    .search input:focus { border-color: var(--primary); }
+    .chips { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      padding: 6px 14px; border-radius: 999px; background: var(--soft);
+      color: var(--text); border: 1px solid var(--border); font-size: 13px; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--primary); background: var(--soft); }
+
+    button, .btn {
+      padding: 13px 22px; border: none; border-radius: 12px; background: var(--primary);
+      color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 8px;
+      transition: background .2s, transform .1s;
+    }
+    button:hover, .btn:hover { background: var(--primary-dark); }
+    button:active { transform: scale(.97); }
+    button:disabled { opacity: .7; cursor: wait; }
+    .btn-red { background: var(--danger); }
+    .btn-red:hover { background: #b91c1c; }
+    .btn-small { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
+
+    .spinner {
+      width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4);
+      border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; display: none;
+    }
+    .loading .spinner { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error {
+      background: #fee2e2; color: #991b1b; padding: 12px 16px; border-radius: 12px;
+      margin-bottom: 16px; border: 1px solid #fecaca;
+    }
+
+    .place { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+    .place small { color: var(--muted); }
+    .now { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; margin: 14px 0; }
+    .temp { font-size: 64px; font-weight: 700; line-height: 1; }
+    .cond { font-size: 1.1rem; font-weight: 600; }
+    .desc {
+      background: var(--soft); border-left: 4px solid var(--primary);
+      border-radius: 10px; padding: 14px 16px; line-height: 1.6; margin: 10px 0 16px;
+    }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+    .stat { background: var(--soft); border-radius: 12px; padding: 10px 14px; }
+    .stat span { display: block; color: var(--muted); font-size: 12px; }
+    .stat b { font-size: 1.05rem; }
+
+    .forecast { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+    .day { background: var(--soft); border-radius: 14px; padding: 14px; text-align: center; }
+    .day strong { display: block; margin-bottom: 4px; }
+    .day .range { font-weight: 700; margin-top: 6px; }
+    .day .rain { color: var(--muted); font-size: 13px; }
+
+    .download-row { margin-top: 18px; text-align: center; }
+
+    .head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    tr:hover td { background: var(--soft); }
+    .empty { text-align: center; color: var(--muted); padding: 20px; }
+
+    @media (max-width: 520px) {
+      .search { flex-direction: column; }
+      .temp { font-size: 52px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>🌤️ Weather App</h1>
+  <p class="subtitle">Weather and 3-day forecast for any city or company</p>
+  <p style="text-align:center;margin:-8px 0 20px">
+    <a class="btn" href="{{ url_for('world') }}">🌍 World Weather (all countries)</a>
+  </p>
+
+  <div class="card">
+    <form method="POST" class="search" id="searchForm">
+      <input type="text" name="query" id="queryInput"
+             placeholder="Enter a city or company (e.g. Lahore, Google)" required autofocus>
+      <button type="submit" id="searchBtn">
+        <span class="spinner"></span><span class="label">Check Weather</span>
+      </button>
+    </form>
+    <div class="chips">
+      {% for s in ['Lahore', 'Karachi', 'Islamabad', 'Google', 'Tesla', 'London'] %}
+        <button type="button" class="chip" onclick="quickSearch('{{ s }}')">{{ s }}</button>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% with messages = get_flashed_messages() %}
+    {% for m in messages %}<div class="error">⚠️ {{ m }}</div>{% endfor %}
+  {% endwith %}
+
+  {% if weather %}
+  {% set c = weather.condition|lower %}
+  {% if 'thunder' in c %}{% set emoji = '⛈️' %}
+  {% elif 'snow' in c or 'sleet' in c or 'blizzard' in c %}{% set emoji = '❄️' %}
+  {% elif 'rain' in c or 'drizzle' in c or 'shower' in c %}{% set emoji = '🌧️' %}
+  {% elif 'fog' in c or 'mist' in c or 'haze' in c %}{% set emoji = '🌫️' %}
+  {% elif 'overcast' in c %}{% set emoji = '☁️' %}
+  {% elif 'cloud' in c %}{% set emoji = '⛅' %}
+  {% elif 'clear' in c or 'sunny' in c %}{% set emoji = '☀️' %}
+  {% else %}{% set emoji = '🌡️' %}{% endif %}
+
+  <div class="card">
+    <div class="place">
+      <h2>📍 {{ weather.city }}, {{ weather.country }}
+        {% if weather.searched_for|lower != weather.city|lower %}
+          <small>({{ weather.searched_for }})</small>
+        {% endif %}
+      </h2>
+      <small>🕒 {{ weather.local_time }}</small>
+    </div>
+
+    <div class="now">
+      <div style="font-size:72px;line-height:1">{{ emoji }}</div>
+      <div>
+        <div class="temp">{{ weather.temp_c }}°C</div>
+        <div class="cond">{{ weather.condition }}</div>
+      </div>
+    </div>
+
+    <div class="desc">{{ weather.description }}</div>
+
+    <div class="stats">
+      <div class="stat"><span>Feels like</span><b>{{ weather.feels_like_c }}°C</b></div>
+      <div class="stat"><span>Humidity</span><b>{{ weather.humidity }}%</b></div>
+      <div class="stat"><span>Wind</span><b>{{ weather.wind_kph }} km/h {{ weather.wind_dir }}</b></div>
+      <div class="stat"><span>Pressure</span><b>{{ weather.pressure_mb }} mb</b></div>
+      <div class="stat"><span>Visibility</span><b>{{ weather.vis_km }} km</b></div>
+      <div class="stat"><span>UV index</span><b>{{ weather.uv }}</b></div>
+      <div class="stat"><span>Sunrise</span><b>{{ weather.sunrise }}</b></div>
+      <div class="stat"><span>Sunset</span><b>{{ weather.sunset }}</b></div>
+    </div>
+
+    <h2 style="margin-top:22px">3-Day Forecast</h2>
+    <div class="forecast">
+      {% for d in weather.forecast %}
+      <div class="day">
+        <strong>{{ d.date }}</strong>
+        <img src="{{ d.icon }}" width="56" alt="">
+        <div>{{ d.condition }}</div>
+        <div class="range">{{ d.max_c }}° / {{ d.min_c }}°C</div>
+        <div class="rain">🌧 Rain: {{ d.rain_chance }}%</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="download-row">
+      <button type="button" onclick="downloadPDF(this)"
+              data-url="{{ url_for('download_pdf', search_id=search_id) }}"
+              data-name="{{ weather.city }}">
+        <span class="spinner"></span><span class="label">⬇ Download PDF of this result</span>
+      </button>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="head">
+      <h2 style="margin:0">📜 Search History (last 10)</h2>
+      <form method="POST" action="{{ url_for('clear') }}"
+            onsubmit="return confirm('Delete the entire history?')">
+        <button type="submit" class="btn-red">🗑 Clear</button>
+      </form>
+    </div>
+
+    {% if history %}
+    <div class="table-wrap">
+      <table>
+        <tr><th>Searched</th><th>City</th><th>Temp</th><th>Condition</th><th>Time</th><th>PDF</th></tr>
+        {% for h in history %}
+        <tr>
+          <td>{{ h.searched_for }}</td>
+          <td>{{ h.city }}, {{ h.country }}</td>
+          <td>{{ h.temp_c }}°C</td>
+          <td>{{ h.condition }}</td>
+          <td>{{ h.searched_at }}</td>
+          <td>
+            <button type="button" class="btn-small" onclick="downloadPDF(this)"
+                    data-url="{{ url_for('download_pdf', search_id=h.id) }}"
+                    data-name="{{ h.city }}">
+              <span class="spinner"></span><span class="label">⬇ PDF</span>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% else %}
+      <div class="empty">No searches yet.</div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  document.getElementById('searchForm').addEventListener('submit', function () {
+    const btn = document.getElementById('searchBtn');
+    btn.classList.add('loading');
+    btn.querySelector('.label').textContent = 'Searching...';
+    setTimeout(() => btn.disabled = true, 0);
+  });
+
+  function quickSearch(name) {
+    document.getElementById('queryInput').value = name;
+    document.getElementById('searchForm').requestSubmit();
+  }
+
+  async function downloadPDF(btn) {
+    const label = btn.querySelector('.label');
+    const original = label.textContent;
+    btn.disabled = true;
+    btn.classList.add('loading');
+    label.textContent = 'Preparing...';
+
+    try {
+      const res = await fetch(btn.dataset.url, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Server error ' + res.status);
+      const blob = await res.blob();
+
+      const safeName = (btn.dataset.name || 'weather').replace(/[^\w-]+/g, '_');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'weather_' + safeName + '.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      label.textContent = '✅ Downloaded';
+    } catch (err) {
+      alert('Could not download the PDF: ' + err.message);
+      label.textContent = original;
+    } finally {
+      btn.classList.remove('loading');
+      setTimeout(() => { label.textContent = original; btn.disabled = false; }, 1500);
+    }
+  }
+</script>
+</body>
+</html>

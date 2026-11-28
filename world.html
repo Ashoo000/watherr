@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>World Weather</title>
+  <style>
+    :root {
+      --bg1: #e0ecff; --bg2: #f5f0ff; --card: rgba(255,255,255,.85);
+      --text: #1e293b; --muted: #64748b; --primary: #2563eb;
+      --primary-dark: #1d4ed8; --soft: #eef3fb; --border: #e2e8f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg1: #0f172a; --bg2: #1e1b4b; --card: rgba(30,41,59,.85);
+        --text: #e2e8f0; --muted: #94a3b8; --soft: #1e293b; --border: #334155;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px 16px; min-height: 100vh; color: var(--text);
+      font-family: "Segoe UI", system-ui, Arial, sans-serif;
+      background: linear-gradient(135deg, var(--bg1), var(--bg2)) fixed;
+    }
+    .container { max-width: 1100px; margin: auto; }
+    h1 { text-align: center; margin: 0 0 4px; }
+    .subtitle { text-align: center; color: var(--muted); margin: 0 0 20px; }
+    .card {
+      background: var(--card); backdrop-filter: blur(8px); border: 1px solid var(--border);
+      border-radius: 18px; padding: 18px; margin-bottom: 18px; box-shadow: 0 8px 24px rgba(0,0,0,.08);
+    }
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .toolbar input, .toolbar select {
+      padding: 12px 14px; font-size: 15px; color: var(--text); background: var(--soft);
+      border: 2px solid transparent; border-radius: 12px; outline: none;
+    }
+    .toolbar input { flex: 1; min-width: 180px; }
+    .toolbar input:focus, .toolbar select:focus { border-color: var(--primary); }
+    button, .btn {
+      padding: 12px 18px; border: none; border-radius: 12px; background: var(--primary);
+      color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    button:hover, .btn:hover { background: var(--primary-dark); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+
+    .progress { height: 10px; background: var(--soft); border-radius: 999px; overflow: hidden; margin-top: 14px; }
+    .bar { height: 100%; width: 0; background: var(--primary); transition: width .3s; }
+    .status { margin-top: 8px; color: var(--muted); font-size: 14px; }
+    .summary { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+    .pill { background: var(--soft); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+    .item { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .item .country { font-weight: 700; }
+    .item .capital { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+    .item .row { display: flex; justify-content: space-between; align-items: center; }
+    .item .emoji { font-size: 30px; }
+    .item .temp { font-size: 26px; font-weight: 700; }
+    .item .cond { font-size: 13px; margin-top: 4px; }
+    .item .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .hot { border-left: 4px solid #ef4444; }
+    .cold { border-left: 4px solid #3b82f6; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>🌍 World Weather</h1>
+  <p class="subtitle">Current weather in the capital city of every country</p>
+
+  <div class="card">
+    <div class="toolbar">
+      <a class="btn" href="{{ url_for('index') }}">← Back</a>
+      <input type="text" id="search" placeholder="Search country or capital...">
+      <select id="sort">
+        <option value="az">A-Z</option>
+        <option value="hot">Hottest first</option>
+        <option value="cold">Coldest first</option>
+      </select>
+      <button id="pdfBtn" disabled onclick="downloadWorldPDF()">⬇ Download PDF</button>
+    </div>
+    <div class="progress"><div class="bar" id="bar"></div></div>
+    <div class="status" id="status">Starting to load...</div>
+    <div class="summary" id="summary"></div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+  let all = [];
+  const total = {{ total }};
+  const grid = document.getElementById('grid');
+  const searchEl = document.getElementById('search');
+  const sortEl = document.getElementById('sort');
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function emoji(cond) {
+    const c = (cond || '').toLowerCase();
+    if (c.includes('thunder')) return '⛈️';
+    if (c.includes('snow') || c.includes('sleet') || c.includes('blizzard') || c.includes('ice')) return '❄️';
+    if (c.includes('rain') || c.includes('drizzle') || c.includes('shower')) return '🌧️';
+    if (c.includes('fog') || c.includes('mist') || c.includes('haze')) return '🌫️';
+    if (c.includes('overcast')) return '☁️';
+    if (c.includes('cloud')) return '⛅';
+    if (c.includes('clear') || c.includes('sunny')) return '☀️';
+    return '🌡️';
+  }
+
+  function render() {
+    const q = searchEl.value.trim().toLowerCase();
+    const ok = all.filter(x => x.ok);
+    let list = ok.filter(x => x.country.toLowerCase().includes(q) || x.capital.toLowerCase().includes(q));
+
+    const sort = sortEl.value;
+    if (sort === 'hot') list.sort((a, b) => b.temp_c - a.temp_c);
+    else if (sort === 'cold') list.sort((a, b) => a.temp_c - b.temp_c);
+    else list.sort((a, b) => a.country.localeCompare(b.country));
+
+    let hotId = null, coldId = null;
+    if (ok.length) {
+      hotId = ok.reduce((a, b) => b.temp_c > a.temp_c ? b : a).country;
+      coldId = ok.reduce((a, b) => b.temp_c < a.temp_c ? b : a).country;
+    }
+
+    grid.innerHTML = list.map(x => `
+      <div class="item ${x.country === hotId ? 'hot' : x.country === coldId ? 'cold' : ''}">
+        <div class="country">${esc(x.country)}</div>
+        <div class="capital">${esc(x.capital)}</div>
+        <div class="row"><div class="temp">${x.temp_c}°C</div><div class="emoji">${emoji(x.condition)}</div></div>
+        <div class="cond">${esc(x.condition)}</div>
+        <div class="meta">Feels ${x.feels_like_c}°C · 💧${x.humidity}% · 💨${x.wind_kph} km/h</div>
+      </div>`).join('');
+
+    if (ok.length) {
+      const h = ok.find(x => x.country === hotId), c = ok.find(x => x.country === coldId);
+      const avg = (ok.reduce((s, x) => s + x.temp_c, 0) / ok.length).toFixed(1);
+      document.getElementById('summary').innerHTML =
+        `<span class="pill">🔥 Hottest: ${esc(h.country)} (${h.temp_c}°C)</span>` +
+        `<span class="pill">🥶 Coldest: ${esc(c.country)} (${c.temp_c}°C)</span>` +
+        `<span class="pill">📊 Average: ${avg}°C</span>`;
+    }
+  }
+
+  async function loadChunk(start) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await fetch('/api/world?start=' + start, { cache: 'no-store' });
+        if (!res.ok) throw new Error('Server error ' + res.status);
+        return await res.json();
+      } catch (e) {
+        if (attempt === 3) throw e;
+      }
+    }
+  }
+
+  async function loadAll() {
+    let start = 0;
+    const status = document.getElementById('status');
+    const bar = document.getElementById('bar');
+    try {
+      while (start < total) {
+        const data = await loadChunk(start);
+        all = all.concat(data.items);
+        start = data.next;
+        const done = Math.min(start, total);
+        bar.style.width = (done / total * 100) + '%';
+        status.textContent = `${done} / ${total} countries processed`;
+        render();
+      }
+      const failed = all.filter(x => !x.ok).length;
+      status.textContent = `Done: weather loaded for ${all.length - failed} countries` +
+        (failed ? `, ${failed} could not be loaded (internet or name problem).` : '.');
+      document.getElementById('pdfBtn').disabled = false;
+    } catch (e) {
+      status.textContent = 'Loading stopped: ' + e.message + '. Refresh the page; loaded countries are cached.';
+      if (all.some(x => x.ok)) document.getElementById('pdfBtn').disabled = false;
+    }
+  }
+
+  async function downloadWorldPDF() {
+    const btn = document.getElementById('pdfBtn');
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Preparing...';
+    try {
+      const res = await fetch('{{ url_for("download_world_pdf") }}', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Server error ' + res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'world_weather.pdf';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      btn.textContent = '✅ Downloaded';
+    } catch (e) {
+      alert('Could not download the PDF: ' + e.message);
+      btn.textContent = old;
+    }
+    setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 1500);
+  }
+
+  searchEl.addEventListener('input', render);
+  sortEl.addEventListener('change', render);
+  loadAll();
+</script>
+</body>
+</html>
